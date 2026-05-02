@@ -1,0 +1,98 @@
+#!/bin/bash
+# ============================================================
+# ES Fine-tuning Job Script (Praganak HPC - IIT Bombay)
+# ============================================================
+
+# -------------------- PBS DIRECTIVES --------------------
+#PBS -N es_qwen_finetune
+#PBS -q gpu
+#PBS -l select=1:ncpus=8:ngpus=1:mem=32gb
+#PBS -l place=pack
+#PBS -l walltime=04:00:00
+
+# Output and error logs
+#PBS -o logs/es_output.log
+#PBS -e logs/es_error.log
+
+# Join logs
+#PBS -j oe
+
+
+# -------------------- ENVIRONMENT SETUP --------------------
+
+# Move to submission directory
+cd $PBS_O_WORKDIR
+
+echo "Running on node: $(hostname)"
+echo "Working directory: $(pwd)"
+
+# Load Spack environment (recommended by system)
+source /apps/spack/v0.23/share/spack/setup-env.sh
+
+# Load required packages (adjust based on availability)
+spack load python
+spack load cuda
+
+# Optional: activate virtual environment
+# source ~/venvs/es/bin/activate
+
+# Restrict GPU visibility
+export CUDA_VISIBLE_DEVICES=0
+
+# Use scratch for faster I/O
+SCRATCH_DIR=/scratch/$USER/es_run_$PBS_JOBID
+mkdir -p $SCRATCH_DIR
+cd $SCRATCH_DIR
+
+
+# -------------------- TRAINING CONFIG --------------------
+
+MODEL_NAME="Qwen/Qwen2.5-1.5B-Instruct"
+TASK="gsm8k"
+
+POPULATION_SIZE=30
+NOISE_SCALE=0.001
+LEARNING_RATE=0.0005
+NUM_ITERATIONS=500
+TRAIN_SAMPLES=3000
+EVAL_SAMPLES=200
+
+OUTPUT_DIR="$SCRATCH_DIR/output/${MODEL_NAME##*/}-${TASK}-$(date +%Y%m%d_%H%M%S)"
+mkdir -p $OUTPUT_DIR
+
+
+# -------------------- RUN TRAINING --------------------
+
+echo "========================================"
+echo "Starting ES Fine-tuning"
+echo "========================================"
+
+python $PBS_O_WORKDIR/main.py \
+    --model_name "$MODEL_NAME" \
+    --task "$TASK" \
+    --population_size $POPULATION_SIZE \
+    --noise_scale $NOISE_SCALE \
+    --learning_rate $LEARNING_RATE \
+    --num_iterations $NUM_ITERATIONS \
+    --train_samples $TRAIN_SAMPLES \
+    --eval_samples $EVAL_SAMPLES \
+    --output_dir "$OUTPUT_DIR" \
+    --eval_every 25 \
+    --save_every 50
+
+echo "========================================"
+echo "Training Complete"
+echo "========================================"
+
+
+# -------------------- COPY RESULTS BACK --------------------
+
+FINAL_DIR=$PBS_O_WORKDIR/output/$PBS_JOBID
+mkdir -p $FINAL_DIR
+
+cp -r $OUTPUT_DIR/* $FINAL_DIR/
+
+echo "Results copied to: $FINAL_DIR"
+
+# Optional cleanup (scratch auto-deletes eventually, but cleaner)
+rm -rf $SCRATCH_DIR

@@ -1,0 +1,14 @@
+[project]
+name = "finetuning-using-ga"
+version = "0.1.0"
+description = "Evolution Strategies based LLM Fine-tuning for Math Reasoning"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "torch>=2.0.0",
+    "transformers>=4.35.0",
+    "datasets>=2.14.0",
+    "numpy>=1.24.0",
+    "tqdm>=4.65.0",
+    "accelerate>=0.24.0",
+]
